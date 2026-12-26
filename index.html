@@ -63,7 +63,7 @@
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">コスト</div>
-            <div id="cost-A" class="text-lg font-bold text-amber-300">2/10</div>
+            <div id="cost-A" class="text-lg font-bold text-amber-300">2/2</div>
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">陣形</div>
@@ -80,7 +80,7 @@
             <div class="flex items-baseline gap-2">
               <span id="turn-num" class="text-2xl font-bold text-amber-300">1</span>
               <span id="active-player-label" class="text-xs font-semibold text-sky-300">プレイヤー A</span>
-              <span id="cost-cap-hint" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-200">目安 2（次:3T）/最大10</span>
+              <span id="cost-cap-hint" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-200">上限 2（次:3T）</span>
             </div>
           </div>
           <div class="text-right">
@@ -114,7 +114,7 @@
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">コスト</div>
-            <div id="cost-B" class="text-lg font-bold text-amber-300">3/10</div>
+            <div id="cost-B" class="text-lg font-bold text-amber-300">2/2</div>
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">陣形</div>
@@ -170,7 +170,7 @@
             <div class="rounded-xl bg-slate-950/70 p-2.5 text-[11px] leading-relaxed text-slate-300">
               <div><span class="font-bold text-emerald-300">ウェッジ</span>：縦並びで先頭リーチ＋1</div>
               <div><span class="font-bold text-emerald-300">チェイン</span>：横隣接で合算＋1</div>
-              <div><span class="font-bold text-amber-300">コスト</span>：2ターン毎に目安+2（最大10）、後攻初期3、移動前全回復</div>
+              <div><span class="font-bold text-amber-300">コスト</span>：2ターン毎に上限+2（最大10）、移動前全回復</div>
             </div>
           </div>
         </div>
@@ -319,6 +319,7 @@
       }
 
       function createInitialState() {
+        const cap = getMaxCostForTurn(1);
         const costA = getInitialCostForPlayer('A', 1);
         const costB = getInitialCostForPlayer('B', 1);
         return {
@@ -603,7 +604,7 @@
         att.attacked = true;
         const p = state.players[targetPlayer];
         p.life = Math.max(0, p.life - 1);
-        p.cost = Math.min(p.maxCost ?? 10, p.cost + 1);
+        p.cost = Math.min(p.maxCost ?? getMaxCostForTurn(state.turn), p.cost + 1);
         const aRC = toRC(attIdx);
         addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1}) → プレイヤー${targetPlayer} ライフ-1（残${p.life}・被弾ドロー/コスト+1）`);
 
@@ -623,11 +624,14 @@
         const recovery = state.activePlayer === 'B' && state.turn === 1
           ? Math.max(3, turnCap)
           : turnCap;
-        p.cost = Math.min(nextCap, recovery);
+        // 前のターンまでの残コストがあれば目安と合算しつつ、ターン毎の目安を下回らないように反映
+        const rawCost = Math.max(recovery, Math.min(p.cost ?? 0, recovery));
+        p.cost = Math.min(nextCap, rawCost);
+        const capNote = rawCost > nextCap ? '（上限10でクランプ）' : '';
         if (prevCap !== nextCap) {
-          addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）`);
+          addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）${capNote}`);
         } else {
-          addLog(`${reasonLabel}（${p.cost}/${p.maxCost}）`);
+          addLog(`${reasonLabel}（${p.cost}/${p.maxCost}）${capNote}`);
         }
       }
 
