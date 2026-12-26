@@ -634,10 +634,12 @@
         const turnCap = getMaxCostForTurn(state.turn);
         const nextCap = 10;
         p.maxCost = nextCap;
-        const recovery = state.activePlayer === 'B' && state.turn === 1
+        const baseRecovery = state.activePlayer === 'B' && state.turn === 1
           ? Math.max(3, turnCap)
           : turnCap;
-        p.cost = Math.min(nextCap, recovery);
+        // 毎ターン確実に回復させる（残コストがあっても最低baseRecovery以上、最大nextCapまで回復）
+        const nextCost = Math.min(nextCap, Math.max(p.cost ?? 0, baseRecovery));
+        p.cost = nextCost;
         if (prevCap !== nextCap) {
           addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）`);
         } else {
@@ -697,7 +699,9 @@
         });
         state.phaseIndex = 3;
         mode = 'move';
-        applyCostRecoveryForActivePlayer('ターン開始・移動前全回復');
+        // ターンが回ってきたプレイヤーのコストをリセット＆回復
+        state.players[state.activePlayer].cost = 0;
+        applyCostRecoveryForActivePlayer('ターン開始・コスト回復');
         render();
       }
 
