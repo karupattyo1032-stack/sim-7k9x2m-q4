@@ -300,16 +300,21 @@
       ];
 
       function getMaxCostForTurn(turn) {
-        const step = Math.floor((Math.max(1, turn) - 1) / 2);
+        const step = Math.max(0, Math.floor(turn) - 1);
         return Math.min(10, 2 + step * 2);
       }
 
-      function getInitialCostForPlayer(player, turn) {
-        const cap = getMaxCostForTurn(turn);
+      // プレイヤーごとのターン別コスト目安（A: 2,4,6,8,10 / B: 3,5,7,9,10）
+      function getCostForTurn(player, turn) {
+        const base = getMaxCostForTurn(turn);
         if (player === 'B') {
-          return Math.min(10, Math.max(3, cap));
+          return Math.min(10, base + 1);
         }
-        return cap;
+        return base;
+      }
+
+      function getInitialCostForPlayer(player, turn) {
+        return getCostForTurn(player, turn);
       }
 
       function getNextCapTurn(turn) {
@@ -618,16 +623,14 @@
       function applyCostRecoveryForActivePlayer(reasonLabel) {
         const p = state.players[state.activePlayer];
         const prevCap = p.maxCost ?? 10;
-        const turnCap = getMaxCostForTurn(state.turn);
+        const turnCap = getCostForTurn(state.activePlayer, state.turn);
         const nextCap = 10;
         p.maxCost = nextCap;
-        const recovery = state.activePlayer === 'B' && state.turn === 1
-          ? Math.max(3, turnCap)
-          : turnCap;
-        // 前のターンまでの残コストがあれば目安と合算しつつ、ターン毎の目安を下回らないように反映
-        const rawCost = Math.max(recovery, Math.min(p.cost ?? 0, recovery));
-        p.cost = Math.min(nextCap, rawCost);
-        const capNote = rawCost > nextCap ? '（上限10でクランプ）' : '';
+        // ターン毎の目安（recovery）を基準に反映し、上限10でクランプする
+        const recovery = turnCap;
+        const clampedRecovery = Math.min(nextCap, recovery);
+        p.cost = clampedRecovery;
+        const capNote = recovery > nextCap ? '（上限10でクランプ）' : '';
         if (prevCap !== nextCap) {
           addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）${capNote}`);
         } else {
@@ -790,7 +793,7 @@
       function render() {
         const activeP = state.activePlayer;
         const phase = PHASES[state.phaseIndex] || '終了';
-        const cap = getMaxCostForTurn(state.turn);
+        const cap = getCostForTurn(activeP, state.turn);
         const nextCapTurn = getNextCapTurn(state.turn);
 
         document.getElementById('turn-num').textContent = state.turn;
