@@ -63,7 +63,7 @@
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">コスト</div>
-            <div id="cost-A" class="text-lg font-bold text-amber-300">2/2</div>
+            <div id="cost-A" class="text-lg font-bold text-amber-300">2/10</div>
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">陣形</div>
@@ -80,7 +80,7 @@
             <div class="flex items-baseline gap-2">
               <span id="turn-num" class="text-2xl font-bold text-amber-300">1</span>
               <span id="active-player-label" class="text-xs font-semibold text-sky-300">プレイヤー A</span>
-              <span id="cost-cap-hint" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-200">上限 2（次:3T）</span>
+              <span id="cost-cap-hint" class="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-amber-200">目安 2（次:2T）/最大10</span>
             </div>
           </div>
           <div class="text-right">
@@ -114,7 +114,7 @@
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">コスト</div>
-            <div id="cost-B" class="text-lg font-bold text-amber-300">2/2</div>
+            <div id="cost-B" class="text-lg font-bold text-amber-300">3/10</div>
           </div>
           <div class="rounded-xl bg-slate-950/70 p-2">
             <div class="text-[10px] text-slate-400">陣形</div>
@@ -134,12 +134,12 @@
             <div>
               <label class="mb-1 block text-slate-400">召喚範囲</label>
               <select id="select-summon-mode" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 focus:border-amber-400 focus:outline-none">
-                <option value="row1_only">1列目固定</option>
+                <option value="row1_only">1列目固定（侵入時：同列2列目解禁）</option>
                 <option value="row2_cond">2列目条件付き</option>
                 <option value="row2_free">2列目自由</option>
               </select>
               <p class="mt-1 text-[11px] text-slate-400">
-                条件付き：1列目に自軍あり、またはコスト4以下で2列目へ召喚可能
+                自陣1列目に敵がいる場合、その列の2列目へ召喚可能（コスト制限なし）。
               </p>
             </div>
             <div>
@@ -170,7 +170,8 @@
             <div class="rounded-xl bg-slate-950/70 p-2.5 text-[11px] leading-relaxed text-slate-300">
               <div><span class="font-bold text-emerald-300">ウェッジ</span>：縦並びで先頭リーチ＋1</div>
               <div><span class="font-bold text-emerald-300">チェイン</span>：横隣接で合算＋1</div>
-              <div><span class="font-bold text-amber-300">コスト</span>：2ターン毎に上限+2（最大10）、移動前全回復</div>
+              <div><span class="font-bold text-amber-300">コスト</span>：毎ターン目安+2（最大10）、Bは+1優遇、被弾メリットなし</div>
+              <div><span class="font-bold text-slate-300">ダル状態</span>：召喚直後は移動・攻撃不可（維持）</div>
             </div>
           </div>
         </div>
@@ -299,34 +300,42 @@
         { id: 'U-10', name: 'タイタン 10', cost: 8, power: 7, range: 2, blocker: true,  dirs: ['F', 'B', 'L', 'R'] },
       ];
 
+      // ターンごとの基本コスト目安（毎ターン+2、最大10）
       function getMaxCostForTurn(turn) {
-        const step = Math.max(0, Math.floor(turn) - 1);
-        return Math.min(10, 2 + step * 2);
+        return Math.min(10, 2 + (Math.max(1, turn) - 1) * 2);
       }
 
-      // プレイヤーごとのターン別コスト目安（A: 2,4,6,8,10 / B: 3,5,7,9,10）
+      // プレイヤー別コスト目安（Bは+1優遇、最大10）
       function getCostForTurn(player, turn) {
-        const base = getMaxCostForTurn(turn);
+        const cap = getMaxCostForTurn(turn);
         if (player === 'B') {
-          return Math.min(10, base + 1);
+          return Math.min(10, cap + 1);
         }
-        return base;
-      }
-
-      function getInitialCostForPlayer(player, turn) {
-        return getCostForTurn(player, turn);
+        return cap;
       }
 
       function getNextCapTurn(turn) {
         const cap = getMaxCostForTurn(turn);
         if (cap >= 10) return null;
-        return (Math.floor((turn - 1) / 2) + 1) * 2 + 1;
+        return turn + 1;
       }
 
+      function opponentOf(p) {
+        return p === 'A' ? 'B' : 'A';
+      }
+
+      function toRC(idx) {
+        return { r: Math.floor(idx / 3), c: idx % 3 };
+      }
+
+      function toIdx(r, c) {
+        return r * 3 + c;
+      }
+
+      // ※ ダル状態（召喚酔い）は維持：召喚直後は dull=true（移動・攻撃不可、次ターン開始時に解除）。
       function createInitialState() {
-        const cap = getMaxCostForTurn(1);
-        const costA = getInitialCostForPlayer('A', 1);
-        const costB = getInitialCostForPlayer('B', 1);
+        const costA = getCostForTurn('A', 1);
+        const costB = getCostForTurn('B', 1);
         return {
           turn: 1,
           activePlayer: 'A',
@@ -340,7 +349,7 @@
             B: { life: 3, cost: costB, maxCost: 10, formation: 'chain' },
           },
           grid: Array(12).fill(null),
-          logs: [`[T1 A] 対戦開始（ライフ A:4 / B:3・初期コスト A:${costA} / B:${costB}・最大10・移動→召喚順）`],
+          logs: [`[T1 A] 対戦開始（ライフ A:4 / B:3・初期コスト A:${costA} / B:${costB}・最大10・ダル維持）`],
           winner: null,
         };
       }
@@ -364,18 +373,6 @@
         const prefix = `[T${state.turn} ${state.activePlayer}] `;
         state.logs.unshift(prefix + msg);
         if (state.logs.length > 200) state.logs.length = 200;
-      }
-
-      function opponentOf(p) {
-        return p === 'A' ? 'B' : 'A';
-      }
-
-      function toRC(idx) {
-        return { r: Math.floor(idx / 3), c: idx % 3 };
-      }
-
-      function toIdx(r, c) {
-        return r * 3 + c;
       }
 
       function getOrthNeighbors(idx) {
@@ -466,6 +463,14 @@
         return false;
       }
 
+      // 自陣1列目の特定列（c）に敵魔物がいるか
+      function hasEnemyOnRow1Col(owner, col) {
+        const homeRow1 = owner === 'A' ? 0 : 3;
+        const enemy = opponentOf(owner);
+        const u = state.grid[toIdx(homeRow1, col)];
+        return Boolean(u && u.owner === enemy);
+      }
+
       function getSummonCheck(idx, owner, tpl) {
         if (state.winner) return { ok: false, reason: '決着済み' };
         if (state.summonLimitMode === '3' && (state.summonCountThisTurn || 0) >= 3) {
@@ -476,10 +481,16 @@
         const p = state.players[owner];
         if (p.cost < tpl.cost) return { ok: false, reason: `コスト不足（必要 ${tpl.cost} / 所持 ${p.cost}）` };
 
-        const { r } = toRC(idx);
+        const { r, c } = toRC(idx);
         const homeRow1 = owner === 'A' ? 0 : 3;
         const homeRow2 = owner === 'A' ? 1 : 2;
         if (r === homeRow1) return { ok: true, reason: '召喚可能（1列目）' };
+
+        // 侵入された列の2列目のみ解禁（コスト制限なし）
+        if (r === homeRow2 && hasEnemyOnRow1Col(owner, c)) {
+          return { ok: true, reason: '召喚可能（侵入列2列目解禁）' };
+        }
+
         if (state.summonMode === 'row2_free' && r === homeRow2) return { ok: true, reason: '召喚可能（2列目自由）' };
         if (state.summonMode === 'row2_cond' && r === homeRow2) {
           if (hasAllyOnRow1(owner) || tpl.cost <= 4) {
@@ -500,6 +511,7 @@
         return Math.abs(a.r - b.r) + Math.abs(a.c - b.c);
       }
 
+      // 射程が伸びても敵ブロッカーがいる場合は非ブロッカーへ攻撃不可
       function canAttackCell(attIdx, defIdx) {
         const att = state.grid[attIdx];
         const def = state.grid[defIdx];
@@ -512,7 +524,7 @@
         const hasEnemyBlocker = state.grid.some(
           (u) => u && u.owner === def.owner && u.blocker
         );
-        if (hasEnemyBlocker && !def.blocker && effRange === 1) {
+        if (hasEnemyBlocker && !def.blocker) {
           return false;
         }
         return true;
@@ -571,7 +583,7 @@
         };
         const { r, c } = toRC(idx);
         selectedCell = idx;
-        addLog(`${tpl.name}を召喚 (${r + 1},${c + 1}) コスト-${tpl.cost}（残${p.cost}）`);
+        addLog(`${tpl.name}を召喚 (${r + 1},${c + 1}) コスト-${tpl.cost}（残${p.cost}・ダル）`);
         render();
       }
 
@@ -580,7 +592,7 @@
         const att = state.grid[attIdx];
         const def = state.grid[defIdx];
         if (!canAttackCell(attIdx, defIdx)) {
-          showToast('射程外または攻撃不可です');
+          showToast('射程外・ブロック制限・攻撃不可のいずれかです');
           return;
         }
         const defInfo = getDefenseSum(defIdx);
@@ -609,9 +621,8 @@
         att.attacked = true;
         const p = state.players[targetPlayer];
         p.life = Math.max(0, p.life - 1);
-        p.cost = Math.min(p.maxCost ?? getMaxCostForTurn(state.turn), p.cost + 1);
         const aRC = toRC(attIdx);
-        addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1}) → プレイヤー${targetPlayer} ライフ-1（残${p.life}・被弾ドロー/コスト+1）`);
+        addLog(`${att.name}(${aRC.r + 1},${aRC.c + 1}) → プレイヤー${targetPlayer} ライフ-1（残${p.life}・被弾メリットなし）`);
 
         if (p.life <= 0) {
           state.winner = state.activePlayer;
@@ -623,18 +634,14 @@
       function applyCostRecoveryForActivePlayer(reasonLabel) {
         const p = state.players[state.activePlayer];
         const prevCap = p.maxCost ?? 10;
-        const turnCap = getCostForTurn(state.activePlayer, state.turn);
+        const playerCap = getCostForTurn(state.activePlayer, state.turn);
         const nextCap = 10;
         p.maxCost = nextCap;
-        // ターン毎の目安（recovery）を基準に反映し、上限10でクランプする
-        const recovery = turnCap;
-        const clampedRecovery = Math.min(nextCap, recovery);
-        p.cost = clampedRecovery;
-        const capNote = recovery > nextCap ? '（上限10でクランプ）' : '';
+        p.cost = Math.min(nextCap, playerCap);
         if (prevCap !== nextCap) {
-          addLog(`最大コスト ${nextCap}（今ターン目安 ${turnCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）${capNote}`);
+          addLog(`最大コスト ${nextCap}（今ターン ${playerCap}）・${reasonLabel}（${p.cost}/${p.maxCost}）`);
         } else {
-          addLog(`${reasonLabel}（${p.cost}/${p.maxCost}）${capNote}`);
+          addLog(`${reasonLabel}（${p.cost}/${p.maxCost}）`);
         }
       }
 
@@ -712,11 +719,8 @@
           }
         } else if (mode === 'summon') {
           const limitText = state.summonLimitMode === 'unlimited' ? '無制限' : `${state.summonCountThisTurn || 0}/3体`;
-          const condNote = state.summonMode === 'row2_cond'
-            ? `（2列目条件：1列目自軍=${hasAllyOnRow1(activeP) ? '有' : '無'} または コスト4以下）`
-            : '';
           banner.className = 'mb-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-3.5 py-2 text-xs font-medium text-amber-200';
-          banner.textContent = `召喚先を選択：黄枠の空きマスをクリックで召喚（回数 ${limitText}）${condNote}。`;
+          banner.textContent = `召喚先を選択：黄枠の空きマスをクリックで召喚（回数 ${limitText}・侵入列2列目解禁あり）。`;
         } else if (mode === 'attack') {
           banner.className = 'mb-3 rounded-xl border border-rose-500/40 bg-rose-950/30 px-3.5 py-2 text-xs font-medium text-rose-200';
           banner.textContent = '攻撃モード：自軍ユニットを選択後、赤枠の敵ユニットまたは「直接攻撃」ボタンを押してください。';
@@ -787,7 +791,7 @@
         let verdict = '弾き返し';
         if (att.power > defInfo.total) verdict = '突破・撃破';
         else if (att.power === defInfo.total) verdict = '拮抗';
-        box.innerHTML = `<span class="font-bold text-sky-300">${att.name}（パワー ${att.power}）</span> vs <span class="font-bold text-rose-300">${def.name}（4マス合算 ${defInfo.total}）</span> → <span class="font-bold text-amber-200">${verdict}</span> ${ok ? '（射程内）' : '（射程外）'}`;
+        box.innerHTML = `<span class="font-bold text-sky-300">${att.name}（パワー ${att.power}）</span> vs <span class="font-bold text-rose-300">${def.name}（4マス合算 ${defInfo.total}）</span> → <span class="font-bold text-amber-200">${verdict}</span> ${ok ? '（攻撃可）' : '（射程外/盾制限）'}`;
       }
 
       function render() {
@@ -860,7 +864,7 @@
         gridEl.innerHTML = '';
 
         for (let idx = 0; idx < 12; idx++) {
-          const { r, c } = toRC(idx);
+          const { r } = toRC(idx);
           const u = state.grid[idx];
           const isHomeA = r <= 1;
           const isSelected = selectedCell === idx;
@@ -895,7 +899,7 @@
 
           cell.innerHTML = `
             <div class="flex items-center justify-between text-[10px] text-slate-400">
-              <span>(${r + 1},${c + 1}) ${r <= 1 ? 'A陣' : 'B陣'}</span>
+              <span>(${r + 1},${(idx % 3) + 1}) ${r <= 1 ? 'A陣' : 'B陣'}</span>
               ${moveDir ? `<span class="rounded bg-emerald-500/30 px-1.5 py-0.5 font-bold text-emerald-200">${DIR_LABELS[moveDir]}へ移動</span>` : ''}
               ${summonOk ? '<span class="rounded bg-amber-400/25 px-1.5 py-0.5 font-bold text-amber-200">召喚可</span>' : ''}
               ${attackable ? '<span class="rounded bg-rose-500/30 px-1.5 py-0.5 font-bold text-rose-200">攻撃可</span>' : ''}
@@ -966,7 +970,7 @@
               }
             } else if (mode === 'remove') {
               if (u) {
-                addLog(`${u.name} (${r + 1},${c + 1}) が撤退`);
+                addLog(`${u.name} (${r + 1},${(idx % 3) + 1}) が撤退`);
                 state.grid[idx] = null;
                 if (selectedCell === idx) selectedCell = null;
                 render();
@@ -1031,12 +1035,7 @@
 
       document.getElementById('select-summon-mode').addEventListener('change', (e) => {
         state.summonMode = e.target.value;
-        const label = e.target.value === 'row1_only'
-          ? '1列目固定'
-          : e.target.value === 'row2_cond'
-            ? '2列目条件付き'
-            : '2列目自由';
-        addLog(`召喚範囲を変更：${label}`);
+        addLog(`召喚範囲を変更：${e.target.value}`);
         render();
       });
 
